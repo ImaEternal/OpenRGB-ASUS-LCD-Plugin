@@ -1,7 +1,7 @@
 #include "OpenRGBAsusLcdPlugin.h"
 #include "AsusLcdWidget.h"
 
-ResourceManagerInterface* OpenRGBAsusLcdPlugin::RMPointer = nullptr;
+OpenRGBPluginAPIInterface* OpenRGBAsusLcdPlugin::APIPointer = nullptr;
 
 OpenRGBPluginInfo OpenRGBAsusLcdPlugin::GetPluginInfo()
 {
@@ -26,9 +26,9 @@ unsigned int OpenRGBAsusLcdPlugin::GetPluginAPIVersion()
     return OPENRGB_PLUGIN_API_VERSION;
 }
 
-void OpenRGBAsusLcdPlugin::Load(ResourceManagerInterface* resource_manager_ptr)
+void OpenRGBAsusLcdPlugin::Load(OpenRGBPluginAPIInterface* plugin_api_ptr)
 {
-    RMPointer = resource_manager_ptr;
+    APIPointer = plugin_api_ptr;
 }
 
 QWidget* OpenRGBAsusLcdPlugin::GetWidget()
@@ -43,5 +43,13 @@ QMenu* OpenRGBAsusLcdPlugin::GetTrayMenu()
 
 void OpenRGBAsusLcdPlugin::Unload()
 {
-    RMPointer = nullptr;
+    APIPointer = nullptr;
 }
+
+void OpenRGBAsusLcdPlugin::OnProfileAboutToLoad() {}
+void OpenRGBAsusLcdPlugin::OnProfileLoad(nlohmann::json) {}
+nlohmann::json OpenRGBAsusLcdPlugin::OnProfileSave() { return nlohmann::json::object(); }
+unsigned char* OpenRGBAsusLcdPlugin::OnSDKCommand(unsigned int, unsigned char*, unsigned int*) { return nullptr; }
+void OpenRGBAsusLcdPlugin::ProfileManagerUpdated(unsigned int) {}
+void OpenRGBAsusLcdPlugin::ResourceManagerUpdated(unsigned int) {}
+void OpenRGBAsusLcdPlugin::SettingsManagerUpdated(unsigned int) {}
