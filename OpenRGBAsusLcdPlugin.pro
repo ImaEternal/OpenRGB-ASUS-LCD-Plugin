@@ -39,15 +39,15 @@ win32 {
     CONFIG += QTPLUGIN
     DEFINES += _CRT_SECURE_NO_WARNINGS WIN32_LEAN_AND_MEAN NOMINMAX
 
-    VCPKG_INC = $$(VCPKG_INSTALLATION_ROOT)/installed/x64-windows/include
-    VCPKG_LIB = $$(VCPKG_INSTALLATION_ROOT)/installed/x64-windows/lib
+    VCPKG_INC = $$(VCPKG_INSTALLATION_ROOT)/installed/x64-windows-static-md/include
+    VCPKG_LIB = $$(VCPKG_INSTALLATION_ROOT)/installed/x64-windows-static-md/lib
 
     !isEmpty(VCPKG_INC) {
         INCLUDEPATH += $$VCPKG_INC $$VCPKG_INC/hidapi $$VCPKG_INC/libusb-1.0
         LIBS += -L$$VCPKG_LIB -lhidapi -llibusb-1.0
     }
 
-    LIBS += -lws2_32 -lole32 -lsetupapi
+    LIBS += -lws2_32 -lole32 -lsetupapi -lcfgmgr32
 }
 
 unix:!macx {
