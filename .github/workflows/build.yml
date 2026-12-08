@@ -45,29 +45,27 @@ jobs:
         with:
           arch: x64
 
-      - name: Install Qt 5.15.2
+      - name: Install Qt 6.7.3
         uses: jurplel/install-qt-action@v4
         with:
-          version: '5.15.2'
+          version: '6.7.3'
           host: 'windows'
           target: 'desktop'
           arch: 'win64_msvc2019_64'
 
       - name: Install hidapi and libusb via vcpkg
         run: |
-          vcpkg install hidapi:x64-windows libusb:x64-windows
+          vcpkg install hidapi:x64-windows-static-md libusb:x64-windows-static-md
 
       - name: Configure and build
         run: |
           qmake OpenRGBAsusLcdPlugin.pro
           nmake release
 
-      - name: Package DLL and runtime dependencies
+      - name: Package single-DLL plugin
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           Copy-Item release\OpenRGBAsusLcdPlugin.dll dist\
-          Copy-Item "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows\bin\hidapi.dll" dist\
-          Copy-Item "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows\bin\libusb-1.0.dll" dist\
 
       - name: Upload Windows plugin artifact
         uses: actions/upload-artifact@v4
