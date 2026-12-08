@@ -1,0 +1,39 @@
+# Build artifacts
+build/
+debug/
+release/
+_intermediate_*/
+*.o
+*.obj
+*.moc
+*.dll
+*.so
+*.dylib
+*.exe
+*.pdb
+*.ilk
+*.exp
+*.lib
+Makefile*
+.qmake.stash
+*.pro.user*
+*.autosave
+
+# Dependencies / package managers
+vcpkg_installed/
+_deps/
+
+# Editor / IDE / Assistant files
+.vscode/
+.vs/
+.idea/
+.gemini/
+.claude/
+.cursor/
+.windsurf/
+.copilot/
+.aider*
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
