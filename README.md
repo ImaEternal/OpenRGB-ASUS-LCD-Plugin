@@ -43,11 +43,7 @@ A lightweight **C++ / Qt** plugin for [OpenRGB](https://openrgb.org/) (`v1.1+` /
 
 ## Screenshots
 
-> *Capture a screenshot of the **ASUS LCD** tab inside OpenRGB (`docs/screenshots/openrgb-asus-lcd.png`) and commit it to display it here.*
-
-<!--
 ![OpenRGB ASUS LCD Tab](docs/screenshots/openrgb-asus-lcd.png)
--->
 
 ## Installation
 
