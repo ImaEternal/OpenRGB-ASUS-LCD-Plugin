@@ -1,5 +1,5 @@
 <RCC>
     <qresource prefix="/">
-        <file>OpenRGBAsusLcdPlugin.png</file>
+        <file alias="OpenRGBAsusLcdPlugin.png">docs/OpenRGBAsusLcdPlugin.png</file>
     </qresource>
 </RCC>

@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="OpenRGBAsusLcdPlugin.png" width="220" alt="OpenRGB ASUS LCD Plugin Icon" />
+  <img src="docs/OpenRGBAsusLcdPlugin.png" width="220" alt="OpenRGB ASUS LCD Plugin Icon" />
   <p><strong><big><big>OpenRGB ASUS LCD Plugin</big></big></strong></p>
   <p>
     <a href="https://github.com/ImaEternal/OpenRGB-ASUS-LCD-Plugin/actions/workflows/build.yml"><img src="https://github.com/ImaEternal/OpenRGB-ASUS-LCD-Plugin/actions/workflows/build.yml/badge.svg" alt="Build OpenRGB ASUS LCD Plugin" /></a>
