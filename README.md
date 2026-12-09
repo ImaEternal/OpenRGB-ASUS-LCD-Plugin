@@ -1,6 +1,6 @@
 <div align="center">
   <img src="OpenRGBAsusLcdPlugin.png" width="220" alt="OpenRGB ASUS LCD Plugin Icon" />
-  <h3>OpenRGB ASUS LCD Plugin</h3>
+  <p><strong><big><big>OpenRGB ASUS LCD Plugin</big></big></strong></p>
   <p>
     <a href="https://github.com/ImaEternal/OpenRGB-ASUS-LCD-Plugin/actions/workflows/build.yml"><img src="https://github.com/ImaEternal/OpenRGB-ASUS-LCD-Plugin/actions/workflows/build.yml/badge.svg" alt="Build OpenRGB ASUS LCD Plugin" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License: GPL v3" /></a>
