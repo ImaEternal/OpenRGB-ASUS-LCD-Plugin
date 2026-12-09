@@ -395,6 +395,34 @@ void AsusLcdWidget::browseMedia()
         mediaKind_ = MediaKind::VideoFile;
         mediaPathEdit_->setText(path);
         uploadBtn_->setText(tr("Stream Video"));
+
+        QString ffmpegExe = QStandardPaths::findExecutable(QStringLiteral("ffmpeg"));
+        if (!ffmpegExe.isEmpty())
+        {
+            QProcess thumbProc;
+            thumbProc.start(ffmpegExe, {
+                QStringLiteral("-loglevel"), QStringLiteral("error"),
+                QStringLiteral("-i"), path,
+                QStringLiteral("-vframes"), QStringLiteral("1"),
+                QStringLiteral("-f"), QStringLiteral("image2pipe"),
+                QStringLiteral("-vcodec"), QStringLiteral("png"),
+                QStringLiteral("-")
+            });
+            if (thumbProc.waitForFinished(4000) && thumbProc.exitCode() == 0)
+            {
+                QImage thumb;
+                if (thumb.loadFromData(thumbProc.readAllStandardOutput(), "PNG"))
+                {
+                    loadedImage_ = thumb;
+                    auto fit = static_cast<AsusLcd::FitMode>(fitModeCombo_->currentData().toInt());
+                    QImage processed = AsusLcd::processImage(loadedImage_, widthSpin_->value(), heightSpin_->value(), fit);
+                    previewLabel_->setPixmap(QPixmap::fromImage(processed).scaled(
+                        previewLabel_->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+                    return;
+                }
+            }
+        }
+
         previewLabel_->setPixmap(QPixmap());
         previewLabel_->setText(tr("Video ready:\n%1").arg(QFileInfo(path).fileName()));
         return;
@@ -429,7 +457,7 @@ void AsusLcdWidget::updatePreview()
         previewMovie_->setScaledSize(previewLabel_->size());
         return;
     }
-    if (mediaKind_ != MediaKind::StaticImage || loadedImage_.isNull()) return;
+    if ((mediaKind_ != MediaKind::StaticImage && mediaKind_ != MediaKind::VideoFile) || loadedImage_.isNull()) return;
 
     auto fit = static_cast<AsusLcd::FitMode>(fitModeCombo_->currentData().toInt());
     QImage processed = AsusLcd::processImage(loadedImage_, widthSpin_->value(), heightSpin_->value(), fit);
