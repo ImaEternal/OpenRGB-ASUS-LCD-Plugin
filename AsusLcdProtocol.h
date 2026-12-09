@@ -47,7 +47,8 @@ enum class DisplayModeType
     DefaultWallpaper,
     CustomSlot,
     Animation,
-    HardwareMonitor
+    HardwareMonitor,
+    FrameStream
 };
 
 struct DetectedDevice
@@ -61,6 +62,7 @@ struct DetectedDevice
 };
 
 const std::vector<BoardProfile>& knownBoards();
+const BoardProfile* findBoard(uint16_t vid, uint16_t pid);
 std::vector<DetectedDevice> enumerateDevices();
 
 QImage processImage(const QImage& src, int targetW, int targetH, FitMode mode);
@@ -86,6 +88,8 @@ public:
     bool updateTelemetrySlot(uint8_t slot, const QString& label, const QString& value, QString* errorOut = nullptr);
     bool deleteCustomSlot(uint8_t slot, QString* errorOut = nullptr);
     bool uploadAndDisplayJpeg(const QByteArray& jpegData, uint8_t targetSlot, QString* errorOut = nullptr);
+    bool enterFrameStream(QString* errorOut = nullptr);
+    bool sendStreamFrame(const QByteArray& bgraData, QString* errorOut = nullptr);
 
 private:
     struct Impl;

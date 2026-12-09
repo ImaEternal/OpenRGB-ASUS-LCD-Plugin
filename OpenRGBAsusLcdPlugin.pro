@@ -5,7 +5,7 @@ TEMPLATE = lib
 CONFIG += plugin c++17
 
 VERSION_STR = 0.1.0
-GIT_COMMIT_ID = $$system(git --git-dir $$_PRO_FILE_PWD_/.git --work-tree $$_PRO_FILE_PWD_ rev-parse --short HEAD)
+GIT_COMMIT_ID = $$system(git --git-dir \"$$_PRO_FILE_PWD_/.git\" --work-tree \"$$_PRO_FILE_PWD_\" rev-parse --short HEAD)
 isEmpty(GIT_COMMIT_ID) {
     GIT_COMMIT_ID = dev
 }
@@ -36,13 +36,12 @@ INCLUDEPATH += \
     OpenRGB/dependencies/json
 
 win32 {
-    CONFIG += QTPLUGIN
-    DEFINES += _CRT_SECURE_NO_WARNINGS WIN32_LEAN_AND_MEAN NOMINMAX
+    DEFINES += _CRT_SECURE_NO_WARNINGS WIN32_LEAN_AND_MEAN NOMINMAX HID_API_NO_EXPORT_DEFINE
 
-    VCPKG_INC = $$(VCPKG_INSTALLATION_ROOT)/installed/x64-windows-static-md/include
-    VCPKG_LIB = $$(VCPKG_INSTALLATION_ROOT)/installed/x64-windows-static-md/lib
-
-    !isEmpty(VCPKG_INC) {
+    VCPKG_ROOT_ENV = $$(VCPKG_INSTALLATION_ROOT)
+    !isEmpty(VCPKG_ROOT_ENV) {
+        VCPKG_INC = $$VCPKG_ROOT_ENV/installed/x64-windows-static-md/include
+        VCPKG_LIB = $$VCPKG_ROOT_ENV/installed/x64-windows-static-md/lib
         INCLUDEPATH += $$VCPKG_INC $$VCPKG_INC/hidapi $$VCPKG_INC/libusb-1.0
         LIBS += -L$$VCPKG_LIB -lhidapi -llibusb-1.0
     }

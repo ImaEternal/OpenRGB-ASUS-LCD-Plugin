@@ -23,6 +23,18 @@ const std::vector<BoardProfile>& knownBoards()
     return boards;
 }
 
+const BoardProfile* findBoard(uint16_t vid, uint16_t pid)
+{
+    for (const auto& board : knownBoards())
+    {
+        if (board.vid == vid && board.pid == pid)
+        {
+            return &board;
+        }
+    }
+    return nullptr;
+}
+
 std::vector<DetectedDevice> enumerateDevices()
 {
     std::vector<DetectedDevice> found;
@@ -59,15 +71,21 @@ QImage processImage(const QImage& src, int targetW, int targetH, FitMode mode)
         return QImage();
     }
 
-    QImage rgb = src.convertToFormat(QImage::Format_RGB888);
+    // Composite alpha onto black so transparent PNG/WEBP regions render cleanly
+    QImage composited(src.size(), QImage::Format_RGB888);
+    composited.fill(Qt::black);
+    {
+        QPainter p(&composited);
+        p.drawImage(0, 0, src);
+    }
 
     if (mode == FitMode::Stretch)
     {
-        return rgb.scaled(targetW, targetH, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        return composited.scaled(targetW, targetH, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
     }
     if (mode == FitMode::Fit)
     {
-        QImage scaled = rgb.scaled(targetW, targetH, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        QImage scaled = composited.scaled(targetW, targetH, Qt::KeepAspectRatio, Qt::SmoothTransformation);
         QImage canvas(targetW, targetH, QImage::Format_RGB888);
         canvas.fill(Qt::black);
         QPainter painter(&canvas);
@@ -78,7 +96,7 @@ QImage processImage(const QImage& src, int targetW, int targetH, FitMode mode)
     }
 
     // Cover: scale to fill, then center-crop
-    QImage scaled = rgb.scaled(targetW, targetH, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+    QImage scaled = composited.scaled(targetW, targetH, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
     int x = std::max(0, (scaled.width() - targetW) / 2);
     int y = std::max(0, (scaled.height() - targetH) / 2);
     return scaled.copy(x, y, targetW, targetH);
@@ -87,7 +105,7 @@ QImage processImage(const QImage& src, int targetW, int targetH, FitMode mode)
 void patchJfifComponentIds(QByteArray& jpeg)
 {
     uint8_t* data = reinterpret_cast<uint8_t*>(jpeg.data());
-    int len = jpeg.size();
+    int len = static_cast<int>(jpeg.size());
     int i = 0;
 
     while (i + 1 < len)
@@ -97,8 +115,15 @@ void patchJfifComponentIds(QByteArray& jpeg)
             ++i;
             continue;
         }
+        while (i + 1 < len && data[i + 1] == 0xFF)
+        {
+            ++i;
+        }
+        if (i + 1 >= len) break;
+
         uint8_t marker = data[i + 1];
-        if (marker == 0xD8 || marker == 0xD9 || (marker >= 0xD0 && marker <= 0xD7))
+        if (marker == 0x00 || marker == 0x01 || marker == 0xD8 || marker == 0xD9 ||
+            (marker >= 0xD0 && marker <= 0xD7))
         {
             i += 2;
             continue;
@@ -166,9 +191,10 @@ static void initPacket(uint8_t* pkt)
 
 struct DeviceController::Impl
 {
-    hid_device*           hid     = nullptr;
-    libusb_context*       usbCtx  = nullptr;
-    libusb_device_handle* usbDev  = nullptr;
+    hid_device*           hid        = nullptr;
+    libusb_context*       usbCtx     = nullptr;
+    libusb_device_handle* usbDev     = nullptr;
+    bool                  usbClaimed = false;
 };
 
 DeviceController::~DeviceController()
@@ -192,7 +218,11 @@ void DeviceController::close()
     }
     if (impl_->usbDev)
     {
-        libusb_release_interface(impl_->usbDev, 0);
+        if (impl_->usbClaimed)
+        {
+            libusb_release_interface(impl_->usbDev, 0);
+            impl_->usbClaimed = false;
+        }
         libusb_close(impl_->usbDev);
         impl_->usbDev = nullptr;
     }
@@ -275,6 +305,7 @@ bool DeviceController::open(uint16_t vid, uint16_t pid, QString* errorOut)
         close();
         return false;
     }
+    impl_->usbClaimed = true;
 
     return true;
 }
@@ -313,6 +344,10 @@ bool DeviceController::waitForReport(int timeoutMs, const uint8_t* prefix, size_
     while (timer.elapsed() < timeoutMs)
     {
         int n = hid_read_timeout(impl_->hid, buf, sizeof(buf), 50);
+        if (n < 0)
+        {
+            return false;
+        }
         if (n >= static_cast<int>(prefixLen))
         {
             if (std::memcmp(buf, prefix, prefixLen) == 0)
@@ -360,6 +395,9 @@ bool DeviceController::setMode(DisplayModeType mode, uint8_t index, QString* err
         break;
     case DisplayModeType::HardwareMonitor:
         pkt[2] = 0x21;
+        break;
+    case DisplayModeType::FrameStream:
+        pkt[2] = 0x20;
         break;
     }
 
@@ -454,11 +492,20 @@ bool DeviceController::deleteCustomSlot(uint8_t slot, QString* errorOut)
 
 bool DeviceController::uploadAndDisplayJpeg(const QByteArray& jpegData, uint8_t targetSlot, QString* errorOut)
 {
-    if (!isOpen())
+    if (!isOpen() || jpegData.isEmpty())
     {
-        if (errorOut) *errorOut = QStringLiteral("Device is not open.");
+        if (errorOut) *errorOut = jpegData.isEmpty() ? QStringLiteral("JPEG payload is empty.") : QStringLiteral("Device is not open.");
         return false;
     }
+
+    auto exitFlashMode = [this]() {
+        uint8_t exitPkt[PACKET_LEN];
+        initPacket(exitPkt);
+        exitPkt[1] = 0x72; exitPkt[2] = 0x01; exitPkt[3] = 0x00;
+        QString ignored;
+        sendHidPacket(exitPkt, &ignored);
+        QThread::msleep(50);
+    };
 
     drainHid();
 
@@ -529,11 +576,13 @@ bool DeviceController::uploadAndDisplayJpeg(const QByteArray& jpegData, uint8_t 
         {
             if (errorOut) *errorOut = QStringLiteral("Bulk transfer failed at offset %1: %2")
                 .arg(offset).arg(libusb_error_name(rc));
+            exitFlashMode();
             return false;
         }
         if (!waitForReport(2000, ack14, sizeof(ack14)))
         {
             if (errorOut) *errorOut = QStringLiteral("Timed out waiting for chunk ACK (0xEE 0x14).");
+            exitFlashMode();
             return false;
         }
     }
@@ -544,21 +593,76 @@ bool DeviceController::uploadAndDisplayJpeg(const QByteArray& jpegData, uint8_t 
     uint8_t p6[PACKET_LEN];
     initPacket(p6);
     p6[1] = 0x73; p6[2] = 0xFF;
-    if (!sendHidPacket(p6, errorOut)) return false;
+    if (!sendHidPacket(p6, errorOut)) { exitFlashMode(); return false; }
     if (!waitForReport(5000, ack13, sizeof(ack13), 0xFF))
     {
         if (errorOut) *errorOut = QStringLiteral("Timed out waiting for flash finalize ACK (0xEE 0x13 .. 0xFF).");
+        exitFlashMode();
         return false;
     }
 
     // Step 7: Safe exit (0x72 0x01 0x00)
-    uint8_t p7[PACKET_LEN];
-    initPacket(p7);
-    p7[1] = 0x72; p7[2] = 0x01; p7[3] = 0x00;
-    if (!sendHidPacket(p7, errorOut)) return false;
-    QThread::msleep(50);
+    exitFlashMode();
 
     return setMode(DisplayModeType::CustomSlot, targetSlot, errorOut);
+}
+
+bool DeviceController::enterFrameStream(QString* errorOut)
+{
+    if (!setMode(DisplayModeType::FrameStream, 0, errorOut))
+    {
+        return false;
+    }
+    QThread::msleep(100);
+    drainHid();
+    return true;
+}
+
+bool DeviceController::sendStreamFrame(const QByteArray& bgraData, QString* errorOut)
+{
+    if (!isOpen() || bgraData.isEmpty())
+    {
+        if (errorOut) *errorOut = bgraData.isEmpty() ? QStringLiteral("Stream frame is empty.") : QStringLiteral("Device is not open.");
+        return false;
+    }
+
+    drainHid();
+
+    const int frameSize = static_cast<int>(bgraData.size());
+    uint32_t totalLen = static_cast<uint32_t>(frameSize);
+    uint8_t announce[PACKET_LEN];
+    initPacket(announce);
+    announce[1] = 0x7F;
+    announce[2] = 0x03;
+    announce[3] = static_cast<uint8_t>(totalLen & 0xFF);
+    announce[4] = static_cast<uint8_t>((totalLen >> 8) & 0xFF);
+    announce[5] = static_cast<uint8_t>((totalLen >> 16) & 0xFF);
+    announce[6] = static_cast<uint8_t>((totalLen >> 24) & 0xFF);
+    if (!sendHidPacket(announce, errorOut)) return false;
+
+    const uint8_t ackStream[] = { 0xEC, 0x7F, 0x00 };
+    if (!waitForReport(500, ackStream, sizeof(ackStream)))
+    {
+        if (errorOut) *errorOut = QStringLiteral("Timed out waiting for stream frame ACK (0xEC 0x7F 0x00).");
+        return false;
+    }
+
+    int transferred = 0;
+    int rc = libusb_bulk_transfer(
+        impl_->usbDev,
+        BULK_EP_OUT,
+        reinterpret_cast<unsigned char*>(const_cast<char*>(bgraData.constData())),
+        frameSize,
+        &transferred,
+        2000
+    );
+    if (rc != 0 || transferred != frameSize)
+    {
+        if (errorOut) *errorOut = QStringLiteral("Stream bulk transfer failed: %1/%2 bytes (%3)")
+            .arg(transferred).arg(frameSize).arg(libusb_error_name(rc));
+        return false;
+    }
+    return true;
 }
 
 } // namespace AsusLcd
