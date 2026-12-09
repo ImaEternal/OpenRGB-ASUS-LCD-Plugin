@@ -1,12 +1,19 @@
 #ifndef OPENRGBASUSLCDPLUGIN_H
 #define OPENRGBASUSLCDPLUGIN_H
 
+#include "AsusLcdProtocol.h"
 #include "OpenRGBPluginInterface.h"
 
 #include <QMenu>
 #include <QObject>
+#include <QPointer>
 #include <QtPlugin>
 #include <QWidget>
+
+#include <mutex>
+#include <thread>
+
+class AsusLcdWidget;
 
 class OpenRGBAsusLcdPlugin : public QObject, public OpenRGBPluginInterface
 {
@@ -16,7 +23,7 @@ class OpenRGBAsusLcdPlugin : public QObject, public OpenRGBPluginInterface
 
 public:
     OpenRGBAsusLcdPlugin() = default;
-    ~OpenRGBAsusLcdPlugin() override = default;
+    ~OpenRGBAsusLcdPlugin() override;
 
     OpenRGBPluginInfo GetPluginInfo() override;
     unsigned int      GetPluginAPIVersion() override;
@@ -34,6 +41,16 @@ public:
     void     SettingsManagerUpdated(unsigned int update_reason) override;
 
     static OpenRGBPluginAPIInterface* APIPointer;
+
+private:
+    void saveSettingsLocked();
+    void applyStateToHardware(AsusLcd::ProfileState state);
+
+    QPointer<AsusLcdWidget> widget_;
+    std::mutex              stateMutex_;
+    std::mutex              hwMutex_;
+    AsusLcd::ProfileState   currentState_;
+    std::thread             applyThread_;
 };
 
 #endif // OPENRGBASUSLCDPLUGIN_H

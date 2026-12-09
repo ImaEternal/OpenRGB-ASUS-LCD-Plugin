@@ -1,6 +1,8 @@
 #include "AsusLcdProtocol.h"
 
 #include <QBuffer>
+#include <QDateTime>
+#include <QFileInfo>
 #include <QPainter>
 #include <QThread>
 #include <QElapsedTimer>
@@ -602,6 +604,66 @@ bool DeviceController::uploadAndDisplayJpeg(const QByteArray& jpegData, uint8_t 
     exitFlashMode();
 
     return setMode(DisplayModeType::CustomSlot, targetSlot, errorOut);
+}
+
+nlohmann::json ProfileState::toJson(bool includeFlashKey) const
+{
+    nlohmann::json j = {
+        { "vid", static_cast<int>(vid) },
+        { "pid", static_cast<int>(pid) },
+        { "width", width },
+        { "height", height },
+        { "imagePath", imagePath.toStdString() },
+        { "fitMode", fitMode },
+        { "quality", quality },
+        { "slot", slot },
+        { "mode", mode },
+        { "modeIndex", modeIndex },
+        { "brightness", brightness },
+        { "standbyWallpaper", standbyWallpaper }
+    };
+    if (includeFlashKey)
+    {
+        j["lastFlashedKey"] = lastFlashedKey.toStdString();
+    }
+    return j;
+}
+
+ProfileState ProfileState::fromJson(const nlohmann::json& j)
+{
+    ProfileState s;
+    if (!j.is_object()) return s;
+
+    if (j.contains("vid") && j["vid"].is_number_integer()) s.vid = static_cast<uint16_t>(j["vid"].get<int>());
+    if (j.contains("pid") && j["pid"].is_number_integer()) s.pid = static_cast<uint16_t>(j["pid"].get<int>());
+    if (j.contains("width") && j["width"].is_number_integer()) s.width = std::clamp(j["width"].get<int>(), 64, 3840);
+    if (j.contains("height") && j["height"].is_number_integer()) s.height = std::clamp(j["height"].get<int>(), 64, 3840);
+    if (j.contains("imagePath") && j["imagePath"].is_string()) s.imagePath = QString::fromStdString(j["imagePath"].get<std::string>());
+    if (j.contains("fitMode") && j["fitMode"].is_number_integer()) s.fitMode = std::clamp(j["fitMode"].get<int>(), 0, 2);
+    if (j.contains("quality") && j["quality"].is_number_integer()) s.quality = std::clamp(j["quality"].get<int>(), 10, 100);
+    if (j.contains("slot") && j["slot"].is_number_integer()) s.slot = std::clamp(j["slot"].get<int>(), 0, 255);
+    if (j.contains("mode") && j["mode"].is_number_integer()) s.mode = std::clamp(j["mode"].get<int>(), 0, 4);
+    if (j.contains("modeIndex") && j["modeIndex"].is_number_integer()) s.modeIndex = std::clamp(j["modeIndex"].get<int>(), 0, 255);
+    if (j.contains("brightness") && j["brightness"].is_number_integer()) s.brightness = std::clamp(j["brightness"].get<int>(), 0, 100);
+    if (j.contains("standbyWallpaper") && j["standbyWallpaper"].is_boolean()) s.standbyWallpaper = j["standbyWallpaper"].get<bool>();
+    if (j.contains("lastFlashedKey") && j["lastFlashedKey"].is_string()) s.lastFlashedKey = QString::fromStdString(j["lastFlashedKey"].get<std::string>());
+    return s;
+}
+
+QString computeImageFingerprint(const QString& path, int w, int h, int fitMode, int quality, int slot)
+{
+    if (path.isEmpty()) return QString();
+    QFileInfo fi(path);
+    if (!fi.exists()) return QString();
+    return QStringLiteral("%1|%2|%3|%4x%5|%6|%7|%8")
+        .arg(fi.absoluteFilePath())
+        .arg(fi.size())
+        .arg(fi.lastModified().toMSecsSinceEpoch())
+        .arg(w)
+        .arg(h)
+        .arg(fitMode)
+        .arg(quality)
+        .arg(slot);
 }
 
 } // namespace AsusLcd

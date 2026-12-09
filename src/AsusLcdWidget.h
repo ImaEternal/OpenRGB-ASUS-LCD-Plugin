@@ -19,8 +19,14 @@ class AsusLcdWidget : public QWidget
     Q_OBJECT
 
 public:
-    explicit AsusLcdWidget(QWidget* parent = nullptr);
+    explicit AsusLcdWidget(const AsusLcd::ProfileState& initialState, QWidget* parent = nullptr);
     ~AsusLcdWidget() override = default;
+
+    void applyState(const AsusLcd::ProfileState& state);
+    void appendExternalLog(const QString& msg);
+
+signals:
+    void stateChanged(const AsusLcd::ProfileState& state);
 
 private slots:
     void refreshDevices();
@@ -37,6 +43,8 @@ private slots:
 private:
     bool selectedVidPid(uint16_t& vid, uint16_t& pid);
     bool openSelectedDevice(AsusLcd::DeviceController& dev);
+    AsusLcd::ProfileState captureState(const QString& flashKey = QString()) const;
+    void emitState(const QString& flashKey = QString());
     void appendLog(const QString& msg);
 
     QComboBox*   deviceCombo_      = nullptr;
@@ -61,6 +69,7 @@ private:
 
     QTextEdit*   logBox_           = nullptr;
     QImage       loadedImage_;
+    QString      lastFlashedKey_;
 };
 
 #endif // ASUSLCDWIDGET_H

@@ -4,12 +4,13 @@
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QImageReader>
+#include <QMetaObject>
 #include <QPixmap>
 #include <QVBoxLayout>
 
 #include <algorithm>
 
-AsusLcdWidget::AsusLcdWidget(QWidget* parent)
+AsusLcdWidget::AsusLcdWidget(const AsusLcd::ProfileState& initialState, QWidget* parent)
     : QWidget(parent)
 {
     auto* root = new QHBoxLayout(this);
@@ -172,11 +173,113 @@ AsusLcdWidget::AsusLcdWidget(QWidget* parent)
     });
 
     refreshDevices();
+    applyState(initialState);
 }
 
 void AsusLcdWidget::appendLog(const QString& msg)
 {
     logBox_->append(msg);
+}
+
+void AsusLcdWidget::appendExternalLog(const QString& msg)
+{
+    QMetaObject::invokeMethod(this, [this, msg]() {
+        logBox_->append(msg);
+    }, Qt::QueuedConnection);
+}
+
+AsusLcd::ProfileState AsusLcdWidget::captureState(const QString& flashKey) const
+{
+    AsusLcd::ProfileState s;
+    quint32 packed = deviceCombo_->currentData().toUInt();
+    if (packed != 0)
+    {
+        s.vid = static_cast<uint16_t>((packed >> 16) & 0xFFFF);
+        s.pid = static_cast<uint16_t>(packed & 0xFFFF);
+    }
+    else
+    {
+        bool okV = false, okP = false;
+        uint16_t v = customVidEdit_->text().trimmed().toUShort(&okV, 16);
+        uint16_t p = customPidEdit_->text().trimmed().toUShort(&okP, 16);
+        if (okV && okP) { s.vid = v; s.pid = p; }
+    }
+    s.width            = widthSpin_->value();
+    s.height           = heightSpin_->value();
+    s.imagePath        = imagePathEdit_->text();
+    s.fitMode          = fitModeCombo_->currentData().toInt();
+    s.quality          = qualitySpin_->value();
+    s.slot             = slotSpin_->value();
+    s.mode             = modeCombo_->currentData().toInt();
+    s.modeIndex        = modeIndexSpin_->value();
+    s.brightness       = brightnessSlider_->value();
+    s.standbyWallpaper = standbyCheck_->isChecked();
+    s.lastFlashedKey   = flashKey.isEmpty() ? lastFlashedKey_ : flashKey;
+    return s;
+}
+
+void AsusLcdWidget::emitState(const QString& flashKey)
+{
+    if (!flashKey.isEmpty())
+    {
+        lastFlashedKey_ = flashKey;
+    }
+    emit stateChanged(captureState(lastFlashedKey_));
+}
+
+void AsusLcdWidget::applyState(const AsusLcd::ProfileState& state)
+{
+    lastFlashedKey_ = state.lastFlashedKey;
+
+    customVidEdit_->setText(QStringLiteral("%1").arg(state.vid, 4, 16, QLatin1Char('0')).toUpper());
+    customPidEdit_->setText(QStringLiteral("%1").arg(state.pid, 4, 16, QLatin1Char('0')).toUpper());
+
+    quint32 targetPacked = (static_cast<quint32>(state.vid) << 16) | state.pid;
+    int idx = deviceCombo_->findData(QVariant::fromValue(targetPacked));
+    if (idx < 0) idx = deviceCombo_->findData(0);
+    if (idx >= 0)
+    {
+        deviceCombo_->blockSignals(true);
+        deviceCombo_->setCurrentIndex(idx);
+        deviceCombo_->blockSignals(false);
+    }
+
+    widthSpin_->blockSignals(true);
+    heightSpin_->blockSignals(true);
+    widthSpin_->setValue(state.width);
+    heightSpin_->setValue(state.height);
+    widthSpin_->blockSignals(false);
+    heightSpin_->blockSignals(false);
+
+    int fitIdx = fitModeCombo_->findData(state.fitMode);
+    if (fitIdx >= 0) fitModeCombo_->setCurrentIndex(fitIdx);
+    qualitySpin_->setValue(state.quality);
+    slotSpin_->setValue(state.slot);
+
+    int modeIdx = modeCombo_->findData(state.mode);
+    if (modeIdx >= 0) modeCombo_->setCurrentIndex(modeIdx);
+    modeIndexSpin_->setValue(state.modeIndex);
+    brightnessSlider_->setValue(state.brightness);
+    standbyCheck_->setChecked(state.standbyWallpaper);
+
+    imagePathEdit_->setText(state.imagePath);
+    if (!state.imagePath.isEmpty())
+    {
+        QImageReader reader(state.imagePath);
+        reader.setAutoTransform(true);
+        QImage img = reader.read();
+        if (!img.isNull())
+        {
+            loadedImage_ = img;
+        }
+        else
+        {
+            loadedImage_ = QImage();
+            previewLabel_->setPixmap(QPixmap());
+            previewLabel_->setText(tr("Missing image:\n%1").arg(state.imagePath));
+        }
+    }
+    onResolutionChanged();
 }
 
 void AsusLcdWidget::refreshDevices()
@@ -303,6 +406,7 @@ void AsusLcdWidget::browseImage()
     imagePathEdit_->setText(path);
     loadedImage_ = img;
     updatePreview();
+    emitState();
 }
 
 void AsusLcdWidget::updatePreview()
@@ -348,6 +452,13 @@ void AsusLcdWidget::uploadImage()
         appendLog(tr("Upload failed: %1").arg(err));
         return;
     }
+
+    int customModeIdx = modeCombo_->findData(static_cast<int>(AsusLcd::DisplayModeType::CustomSlot));
+    if (customModeIdx >= 0) modeCombo_->setCurrentIndex(customModeIdx);
+    modeIndexSpin_->setValue(slot);
+
+    QString fp = AsusLcd::computeImageFingerprint(imagePathEdit_->text(), w, h, fitModeCombo_->currentData().toInt(), qualitySpin_->value(), slot);
+    emitState(fp);
     appendLog(tr("Upload complete! Active slot: %1").arg(slot));
 }
 
@@ -363,6 +474,8 @@ void AsusLcdWidget::deleteSlot()
         appendLog(tr("Erase failed: %1").arg(err));
         return;
     }
+    lastFlashedKey_.clear();
+    emitState();
     appendLog(tr("Erased slot %1.").arg(slot));
 }
 
@@ -378,6 +491,12 @@ void AsusLcdWidget::resetToDefault()
         appendLog(tr("Reset failed: %1").arg(err));
         return;
     }
+    int animIdx = modeCombo_->findData(static_cast<int>(AsusLcd::DisplayModeType::Animation));
+    if (animIdx >= 0) modeCombo_->setCurrentIndex(animIdx);
+    modeIndexSpin_->setValue(0);
+    brightnessSlider_->setValue(80);
+    standbyCheck_->setChecked(false);
+    emitState();
     appendLog(tr("Reset to factory Built-in Animation (preset 0, 80% brightness)."));
 }
 
@@ -395,6 +514,7 @@ void AsusLcdWidget::applyMode()
         appendLog(tr("Set mode failed: %1").arg(err));
         return;
     }
+    emitState();
     appendLog(tr("Applied mode %1 (index %2).").arg(modeCombo_->currentText()).arg(idx));
 }
 
@@ -409,5 +529,6 @@ void AsusLcdWidget::applyBrightness()
         appendLog(tr("Brightness failed: %1").arg(err));
         return;
     }
+    emitState();
     appendLog(tr("Brightness set to %1%.").arg(brightnessSlider_->value()));
 }

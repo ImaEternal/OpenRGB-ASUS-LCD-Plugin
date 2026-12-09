@@ -5,6 +5,7 @@
 #include <QImage>
 #include <QString>
 #include <cstdint>
+#include <nlohmann/json.hpp>
 #include <vector>
 
 namespace AsusLcd
@@ -59,6 +60,28 @@ struct DetectedDevice
     int      height;
     bool     verified;
 };
+
+struct ProfileState
+{
+    uint16_t vid              = 0x0B05;
+    uint16_t pid              = 0x1D93;
+    int      width            = 720;
+    int      height           = 1280;
+    QString  imagePath;
+    int      fitMode          = 0;
+    int      quality          = 90;
+    int      slot             = 0;
+    int      mode             = static_cast<int>(DisplayModeType::CustomSlot);
+    int      modeIndex        = 0;
+    int      brightness       = 80;
+    bool     standbyWallpaper = false;
+    QString  lastFlashedKey;
+
+    nlohmann::json toJson(bool includeFlashKey = false) const;
+    static ProfileState fromJson(const nlohmann::json& j);
+};
+
+QString computeImageFingerprint(const QString& path, int w, int h, int fitMode, int quality, int slot);
 
 const std::vector<BoardProfile>& knownBoards();
 const BoardProfile* findBoard(uint16_t vid, uint16_t pid);
