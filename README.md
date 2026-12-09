@@ -7,6 +7,8 @@
   </p>
 </div>
 
+---
+
 A lightweight **C++ / Qt** plugin for [OpenRGB](https://openrgb.org/) (`v1.1+` / Plugin API v5) that lets you upload images, stream animated GIFs and MP4 videos, switch display modes, and control backlight brightness on onboard ASUS ROG motherboard LCD panels — without installing ASUS Armoury Crate.
 
 ## Features
