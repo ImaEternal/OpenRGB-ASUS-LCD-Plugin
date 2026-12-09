@@ -1,11 +1,11 @@
-<p align="center">
-  <img src="OpenRGBAsusLcdPlugin.png" width="128" alt="OpenRGB ASUS LCD Plugin Icon" />
-</p>
-
-# OpenRGB ASUS LCD Plugin
-
-[![Build OpenRGB ASUS LCD Plugin](https://github.com/ImaEternal/OpenRGB-ASUS-LCD-Plugin/actions/workflows/build.yml/badge.svg)](https://github.com/ImaEternal/OpenRGB-ASUS-LCD-Plugin/actions/workflows/build.yml)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+<div align="center">
+  <img src="OpenRGBAsusLcdPlugin.png" width="220" alt="OpenRGB ASUS LCD Plugin Icon" />
+  <h1>OpenRGB ASUS LCD Plugin</h1>
+  <p>
+    <a href="https://github.com/ImaEternal/OpenRGB-ASUS-LCD-Plugin/actions/workflows/build.yml"><img src="https://github.com/ImaEternal/OpenRGB-ASUS-LCD-Plugin/actions/workflows/build.yml/badge.svg" alt="Build OpenRGB ASUS LCD Plugin" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License: GPL v3" /></a>
+  </p>
+</div>
 
 A lightweight **C++ / Qt** plugin for [OpenRGB](https://openrgb.org/) (`v1.1+` / Plugin API v5) that lets you upload images, stream animated GIFs and MP4 videos, switch display modes, and control backlight brightness on onboard ASUS ROG motherboard LCD panels — without installing ASUS Armoury Crate.
 
