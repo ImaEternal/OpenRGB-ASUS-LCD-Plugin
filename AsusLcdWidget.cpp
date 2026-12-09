@@ -706,13 +706,13 @@ void AsusLcdWidget::resetToDefault()
     if (!openSelectedDevice(dev)) return;
 
     QString err;
-    if (!dev.setMode(AsusLcd::DisplayModeType::DefaultWallpaper, 0, &err) ||
+    if (!dev.setMode(AsusLcd::DisplayModeType::Animation, 0, &err) ||
         !dev.setBrightness(80, false, &err))
     {
         appendLog(tr("Reset failed: %1").arg(err));
         return;
     }
-    appendLog(tr("Reset to factory Default Wallpaper (preset 0, 80% brightness)."));
+    appendLog(tr("Reset to factory Built-in Animation (preset 0, 80% brightness)."));
 }
 
 void AsusLcdWidget::applyMode()
