@@ -15,20 +15,21 @@ DEFINES += \
     GIT_COMMIT_ID=\\\"$$GIT_COMMIT_ID\\\"
 
 HEADERS += \
-    OpenRGBAsusLcdPlugin.h \
-    AsusLcdWidget.h \
-    AsusLcdProtocol.h \
+    src/OpenRGBAsusLcdPlugin.h \
+    src/AsusLcdWidget.h \
+    src/AsusLcdProtocol.h \
     OpenRGB/OpenRGBPluginInterface.h
 
 SOURCES += \
-    OpenRGBAsusLcdPlugin.cpp \
-    AsusLcdWidget.cpp \
-    AsusLcdProtocol.cpp
+    src/OpenRGBAsusLcdPlugin.cpp \
+    src/AsusLcdWidget.cpp \
+    src/AsusLcdProtocol.cpp
 
 RESOURCES += \
     resources.qrc
 
 INCLUDEPATH += \
+    src/ \
     OpenRGB/ \
     OpenRGB/i2c_smbus \
     OpenRGB/RGBController \
