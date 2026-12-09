@@ -11,7 +11,7 @@
 class OpenRGBAsusLcdPlugin : public QObject, public OpenRGBPluginInterface
 {
     Q_OBJECT
-    Q_PLUGIN_METADATA(IID OpenRGBPluginInterface_IID)
+    Q_PLUGIN_METADATA(IID OpenRGBPluginInterface_IID FILE "OpenRGBAsusLcdPlugin.json")
     Q_INTERFACES(OpenRGBPluginInterface)
 
 public:

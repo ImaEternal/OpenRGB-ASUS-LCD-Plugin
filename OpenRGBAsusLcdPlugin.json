@@ -1,0 +1,8 @@
+{
+    "OpenRGBPluginAPIVersion": 5,
+    "Id": "org.openrgb.asuslcd",
+    "Name": "ASUS LCD",
+    "Url": "https://github.com/ImaEternal/OpenRGB-ASUS-LCD-Plugin",
+    "VersionStr": "0.1.0",
+    "Commit": "0.1.0"
+}
