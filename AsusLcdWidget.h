@@ -36,6 +36,7 @@ private slots:
     void applyMode();
     void applyBrightness();
     void deleteSlot();
+    void resetToDefault();
     void updatePreview();
 
 private:
@@ -67,6 +68,7 @@ private:
     QPushButton* uploadBtn_        = nullptr;
     QPushButton* stopBtn_          = nullptr;
     QPushButton* deleteBtn_        = nullptr;
+    QPushButton* resetBtn_         = nullptr;
 
     QGroupBox*   previewGroup_     = nullptr;
     QLabel*      previewLabel_     = nullptr;

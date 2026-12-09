@@ -131,9 +131,11 @@ AsusLcdWidget::AsusLcdWidget(QWidget* parent)
     stopBtn_ = new QPushButton(tr("Stop Stream"), this);
     stopBtn_->setEnabled(false);
     deleteBtn_ = new QPushButton(tr("Erase Slot"), this);
+    resetBtn_ = new QPushButton(tr("Reset Default"), this);
     imgBtnRow->addWidget(uploadBtn_);
     imgBtnRow->addWidget(stopBtn_);
     imgBtnRow->addWidget(deleteBtn_);
+    imgBtnRow->addWidget(resetBtn_);
     imgLayout->addRow(QString(), imgBtnRow);
 
     leftCol->addWidget(imgGroup);
@@ -207,6 +209,7 @@ AsusLcdWidget::AsusLcdWidget(QWidget* parent)
     connect(uploadBtn_, &QPushButton::clicked, this, &AsusLcdWidget::uploadOrStream);
     connect(stopBtn_, &QPushButton::clicked, this, &AsusLcdWidget::stopStreaming);
     connect(deleteBtn_, &QPushButton::clicked, this, &AsusLcdWidget::deleteSlot);
+    connect(resetBtn_, &QPushButton::clicked, this, &AsusLcdWidget::resetToDefault);
     connect(applyModeBtn_, &QPushButton::clicked, this, &AsusLcdWidget::applyMode);
     connect(applyBrightBtn_, &QPushButton::clicked, this, &AsusLcdWidget::applyBrightness);
     connect(fitModeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &AsusLcdWidget::updatePreview);
@@ -239,6 +242,7 @@ void AsusLcdWidget::setStreamUiActive(bool streaming)
         uploadBtn_->setEnabled(!streaming);
         stopBtn_->setEnabled(streaming);
         deleteBtn_->setEnabled(!streaming);
+        resetBtn_->setEnabled(!streaming);
         applyModeBtn_->setEnabled(!streaming);
         applyBrightBtn_->setEnabled(!streaming);
     }, Qt::QueuedConnection);
@@ -694,6 +698,21 @@ void AsusLcdWidget::deleteSlot()
         return;
     }
     appendLog(tr("Erased slot %1.").arg(slot));
+}
+
+void AsusLcdWidget::resetToDefault()
+{
+    AsusLcd::DeviceController dev;
+    if (!openSelectedDevice(dev)) return;
+
+    QString err;
+    if (!dev.setMode(AsusLcd::DisplayModeType::DefaultWallpaper, 0, &err) ||
+        !dev.setBrightness(80, false, &err))
+    {
+        appendLog(tr("Reset failed: %1").arg(err));
+        return;
+    }
+    appendLog(tr("Reset to factory Default Wallpaper (preset 0, 80% brightness)."));
 }
 
 void AsusLcdWidget::applyMode()
