@@ -396,9 +396,6 @@ bool DeviceController::setMode(DisplayModeType mode, uint8_t index, QString* err
     case DisplayModeType::HardwareMonitor:
         pkt[2] = 0x21;
         break;
-    case DisplayModeType::FrameStream:
-        pkt[2] = 0x20;
-        break;
     }
 
     return sendHidPacket(pkt, errorOut);
@@ -605,64 +602,6 @@ bool DeviceController::uploadAndDisplayJpeg(const QByteArray& jpegData, uint8_t 
     exitFlashMode();
 
     return setMode(DisplayModeType::CustomSlot, targetSlot, errorOut);
-}
-
-bool DeviceController::enterFrameStream(QString* errorOut)
-{
-    if (!setMode(DisplayModeType::FrameStream, 0, errorOut))
-    {
-        return false;
-    }
-    QThread::msleep(100);
-    drainHid();
-    return true;
-}
-
-bool DeviceController::sendStreamFrame(const QByteArray& bgraData, QString* errorOut)
-{
-    if (!isOpen() || bgraData.isEmpty())
-    {
-        if (errorOut) *errorOut = bgraData.isEmpty() ? QStringLiteral("Stream frame is empty.") : QStringLiteral("Device is not open.");
-        return false;
-    }
-
-    drainHid();
-
-    const int frameSize = static_cast<int>(bgraData.size());
-    uint32_t totalLen = static_cast<uint32_t>(frameSize);
-    uint8_t announce[PACKET_LEN];
-    initPacket(announce);
-    announce[1] = 0x7F;
-    announce[2] = 0x03;
-    announce[3] = static_cast<uint8_t>(totalLen & 0xFF);
-    announce[4] = static_cast<uint8_t>((totalLen >> 8) & 0xFF);
-    announce[5] = static_cast<uint8_t>((totalLen >> 16) & 0xFF);
-    announce[6] = static_cast<uint8_t>((totalLen >> 24) & 0xFF);
-    if (!sendHidPacket(announce, errorOut)) return false;
-
-    const uint8_t ackStream[] = { 0xEC, 0x7F, 0x00 };
-    if (!waitForReport(500, ackStream, sizeof(ackStream)))
-    {
-        if (errorOut) *errorOut = QStringLiteral("Timed out waiting for stream frame ACK (0xEC 0x7F 0x00).");
-        return false;
-    }
-
-    int transferred = 0;
-    int rc = libusb_bulk_transfer(
-        impl_->usbDev,
-        BULK_EP_OUT,
-        reinterpret_cast<unsigned char*>(const_cast<char*>(bgraData.constData())),
-        frameSize,
-        &transferred,
-        2000
-    );
-    if (rc != 0 || transferred != frameSize)
-    {
-        if (errorOut) *errorOut = QStringLiteral("Stream bulk transfer failed: %1/%2 bytes (%3)")
-            .arg(transferred).arg(frameSize).arg(libusb_error_name(rc));
-        return false;
-    }
-    return true;
 }
 
 } // namespace AsusLcd

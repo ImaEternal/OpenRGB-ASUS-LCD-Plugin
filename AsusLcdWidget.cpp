@@ -1,55 +1,13 @@
 #include "AsusLcdWidget.h"
 
 #include <QFileDialog>
-#include <QFileInfo>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QImageReader>
-#include <QMetaObject>
 #include <QPixmap>
-#include <QProcess>
-#include <QStandardPaths>
 #include <QVBoxLayout>
 
 #include <algorithm>
-
-namespace
-{
-
-QByteArray imageToBgraFrame(const QImage& frame, int targetW, int targetH, AsusLcd::FitMode fit)
-{
-    QImage scaled = AsusLcd::processImage(frame, targetW, targetH, fit);
-    QImage argb = scaled.convertToFormat(QImage::Format_ARGB32);
-    return QByteArray(reinterpret_cast<const char*>(argb.constBits()), static_cast<int>(argb.sizeInBytes()));
-}
-
-QString ffmpegFilterForFit(int targetW, int targetH, AsusLcd::FitMode fit)
-{
-    if (fit == AsusLcd::FitMode::Stretch)
-    {
-        return QStringLiteral("fps=15,setsar=1,scale=%1:%2:flags=lanczos,format=bgra").arg(targetW).arg(targetH);
-    }
-    if (fit == AsusLcd::FitMode::Fit)
-    {
-        return QStringLiteral("fps=15,setsar=1,scale=%1:%2:force_original_aspect_ratio=decrease:flags=lanczos,format=bgra,pad=%1:%2:(ow-iw)/2:(oh-ih)/2:black")
-            .arg(targetW).arg(targetH);
-    }
-    return QStringLiteral("fps=15,setsar=1,scale=%1:%2:force_original_aspect_ratio=increase:flags=lanczos,crop=%1:%2,format=bgra")
-        .arg(targetW).arg(targetH);
-}
-
-void sleepInterruptible(int totalMs, const std::atomic<bool>& stopFlag)
-{
-    int elapsed = 0;
-    while (elapsed < totalMs && !stopFlag.load())
-    {
-        int step = std::min(20, totalMs - elapsed);
-        QThread::msleep(static_cast<unsigned long>(step));
-        elapsed += step;
-    }
-}
-
-} // namespace
 
 AsusLcdWidget::AsusLcdWidget(QWidget* parent)
     : QWidget(parent)
@@ -98,17 +56,17 @@ AsusLcdWidget::AsusLcdWidget(QWidget* parent)
 
     leftCol->addWidget(devGroup);
 
-    // 2. Media Upload / Streaming
-    auto* imgGroup = new QGroupBox(tr("Image / GIF / Video"), this);
+    // 2. Image Upload
+    auto* imgGroup = new QGroupBox(tr("Custom Image Upload"), this);
     auto* imgLayout = new QFormLayout(imgGroup);
 
     auto* fileRow = new QHBoxLayout();
-    mediaPathEdit_ = new QLineEdit(this);
-    mediaPathEdit_->setPlaceholderText(tr("PNG, JPG, BMP, WEBP, GIF, or MP4..."));
+    imagePathEdit_ = new QLineEdit(this);
+    imagePathEdit_->setPlaceholderText(tr("Select PNG, JPG, BMP, or WEBP..."));
     auto* browseBtn = new QPushButton(tr("Browse"), this);
-    fileRow->addWidget(mediaPathEdit_, 1);
+    fileRow->addWidget(imagePathEdit_, 1);
     fileRow->addWidget(browseBtn);
-    imgLayout->addRow(tr("Media:"), fileRow);
+    imgLayout->addRow(tr("Image:"), fileRow);
 
     fitModeCombo_ = new QComboBox(this);
     fitModeCombo_->addItem(tr("Cover (Auto-Crop)"), static_cast<int>(AsusLcd::FitMode::Cover));
@@ -127,15 +85,12 @@ AsusLcdWidget::AsusLcdWidget(QWidget* parent)
     imgLayout->addRow(tr("Flash Slot:"), slotSpin_);
 
     auto* imgBtnRow = new QHBoxLayout();
-    uploadBtn_ = new QPushButton(tr("Upload && Display"), this);
-    stopBtn_ = new QPushButton(tr("Stop Stream"), this);
-    stopBtn_->setEnabled(false);
-    deleteBtn_ = new QPushButton(tr("Erase Slot"), this);
-    resetBtn_ = new QPushButton(tr("Reset Default"), this);
-    imgBtnRow->addWidget(uploadBtn_);
-    imgBtnRow->addWidget(stopBtn_);
-    imgBtnRow->addWidget(deleteBtn_);
-    imgBtnRow->addWidget(resetBtn_);
+    auto* uploadBtn = new QPushButton(tr("Upload && Display"), this);
+    auto* deleteBtn = new QPushButton(tr("Erase Slot"), this);
+    auto* resetBtn = new QPushButton(tr("Reset Default"), this);
+    imgBtnRow->addWidget(uploadBtn);
+    imgBtnRow->addWidget(deleteBtn);
+    imgBtnRow->addWidget(resetBtn);
     imgLayout->addRow(QString(), imgBtnRow);
 
     leftCol->addWidget(imgGroup);
@@ -156,10 +111,10 @@ AsusLcdWidget::AsusLcdWidget(QWidget* parent)
     modeIndexSpin_->setValue(0);
 
     auto* modeRow = new QHBoxLayout();
-    applyModeBtn_ = new QPushButton(tr("Apply Mode"), this);
+    auto* applyModeBtn = new QPushButton(tr("Apply Mode"), this);
     modeRow->addWidget(modeCombo_, 1);
     modeRow->addWidget(modeIndexSpin_);
-    modeRow->addWidget(applyModeBtn_);
+    modeRow->addWidget(applyModeBtn);
     modeLayout->addRow(tr("Mode / Index:"), modeRow);
 
     auto* brightRow = new QHBoxLayout();
@@ -168,10 +123,10 @@ AsusLcdWidget::AsusLcdWidget(QWidget* parent)
     brightnessSlider_->setValue(80);
     brightnessVal_ = new QLabel(QStringLiteral("80%"), this);
     brightnessVal_->setMinimumWidth(36);
-    applyBrightBtn_ = new QPushButton(tr("Set"), this);
+    auto* applyBrightBtn = new QPushButton(tr("Set"), this);
     brightRow->addWidget(brightnessSlider_, 1);
     brightRow->addWidget(brightnessVal_);
-    brightRow->addWidget(applyBrightBtn_);
+    brightRow->addWidget(applyBrightBtn);
     modeLayout->addRow(tr("Brightness:"), brightRow);
 
     standbyCheck_ = new QCheckBox(tr("Keep default wallpaper on standby"), this);
@@ -190,7 +145,7 @@ AsusLcdWidget::AsusLcdWidget(QWidget* parent)
     // Right column: dynamic preview
     previewGroup_ = new QGroupBox(tr("Preview (720x1280)"), this);
     auto* previewLayout = new QVBoxLayout(previewGroup_);
-    previewLabel_ = new QLabel(tr("No media selected"), this);
+    previewLabel_ = new QLabel(tr("No image selected"), this);
     previewLabel_->setAlignment(Qt::AlignCenter);
     previewLabel_->setFixedSize(225, 400);
     previewLabel_->setStyleSheet(QStringLiteral("background-color: #111; border: 1px solid #444; color: #888;"));
@@ -205,13 +160,12 @@ AsusLcdWidget::AsusLcdWidget(QWidget* parent)
     connect(customPidEdit_, &QLineEdit::editingFinished, this, &AsusLcdWidget::onDeviceOrIdChanged);
     connect(widthSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, &AsusLcdWidget::onResolutionChanged);
     connect(heightSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, &AsusLcdWidget::onResolutionChanged);
-    connect(browseBtn, &QPushButton::clicked, this, &AsusLcdWidget::browseMedia);
-    connect(uploadBtn_, &QPushButton::clicked, this, &AsusLcdWidget::uploadOrStream);
-    connect(stopBtn_, &QPushButton::clicked, this, &AsusLcdWidget::stopStreaming);
-    connect(deleteBtn_, &QPushButton::clicked, this, &AsusLcdWidget::deleteSlot);
-    connect(resetBtn_, &QPushButton::clicked, this, &AsusLcdWidget::resetToDefault);
-    connect(applyModeBtn_, &QPushButton::clicked, this, &AsusLcdWidget::applyMode);
-    connect(applyBrightBtn_, &QPushButton::clicked, this, &AsusLcdWidget::applyBrightness);
+    connect(browseBtn, &QPushButton::clicked, this, &AsusLcdWidget::browseImage);
+    connect(uploadBtn, &QPushButton::clicked, this, &AsusLcdWidget::uploadImage);
+    connect(deleteBtn, &QPushButton::clicked, this, &AsusLcdWidget::deleteSlot);
+    connect(resetBtn, &QPushButton::clicked, this, &AsusLcdWidget::resetToDefault);
+    connect(applyModeBtn, &QPushButton::clicked, this, &AsusLcdWidget::applyMode);
+    connect(applyBrightBtn, &QPushButton::clicked, this, &AsusLcdWidget::applyBrightness);
     connect(fitModeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &AsusLcdWidget::updatePreview);
     connect(brightnessSlider_, &QSlider::valueChanged, this, [this](int val) {
         brightnessVal_->setText(QString::number(val) + QLatin1Char('%'));
@@ -220,32 +174,9 @@ AsusLcdWidget::AsusLcdWidget(QWidget* parent)
     refreshDevices();
 }
 
-AsusLcdWidget::~AsusLcdWidget()
-{
-    stopStreaming();
-    if (previewMovie_)
-    {
-        previewMovie_->stop();
-    }
-}
-
 void AsusLcdWidget::appendLog(const QString& msg)
 {
-    QMetaObject::invokeMethod(this, [this, msg]() {
-        logBox_->append(msg);
-    }, Qt::QueuedConnection);
-}
-
-void AsusLcdWidget::setStreamUiActive(bool streaming)
-{
-    QMetaObject::invokeMethod(this, [this, streaming]() {
-        uploadBtn_->setEnabled(!streaming);
-        stopBtn_->setEnabled(streaming);
-        deleteBtn_->setEnabled(!streaming);
-        resetBtn_->setEnabled(!streaming);
-        applyModeBtn_->setEnabled(!streaming);
-        applyBrightBtn_->setEnabled(!streaming);
-    }, Qt::QueuedConnection);
+    logBox_->append(msg);
 }
 
 void AsusLcdWidget::refreshDevices()
@@ -350,87 +281,15 @@ bool AsusLcdWidget::openSelectedDevice(AsusLcd::DeviceController& dev)
     return true;
 }
 
-void AsusLcdWidget::browseMedia()
+void AsusLcdWidget::browseImage()
 {
     QString path = QFileDialog::getOpenFileName(
         this,
-        tr("Select LCD Media"),
+        tr("Select LCD Image"),
         QString(),
-        tr("Media (*.png *.jpg *.jpeg *.bmp *.webp *.gif *.mp4 *.webm *.mov *.mkv)")
+        tr("Images (*.png *.jpg *.jpeg *.bmp *.webp)")
     );
     if (path.isEmpty()) return;
-
-    QString ext = QFileInfo(path).suffix().toLower();
-    if (ext == QLatin1String("gif"))
-    {
-        auto* movie = new QMovie(path, QByteArray(), this);
-        if (!movie->isValid())
-        {
-            delete movie;
-            appendLog(tr("Failed to load GIF: %1").arg(path));
-            return;
-        }
-        if (previewMovie_)
-        {
-            previewMovie_->stop();
-            delete previewMovie_;
-        }
-        loadedImage_ = QImage();
-        previewMovie_ = movie;
-        mediaKind_ = MediaKind::AnimatedGif;
-        mediaPathEdit_->setText(path);
-        uploadBtn_->setText(tr("Stream GIF"));
-        previewMovie_->setScaledSize(previewLabel_->size());
-        previewLabel_->setMovie(previewMovie_);
-        previewMovie_->start();
-        return;
-    }
-
-    if (ext == QLatin1String("mp4") || ext == QLatin1String("webm") ||
-        ext == QLatin1String("mov") || ext == QLatin1String("mkv"))
-    {
-        if (previewMovie_)
-        {
-            previewMovie_->stop();
-            delete previewMovie_;
-            previewMovie_ = nullptr;
-        }
-        loadedImage_ = QImage();
-        mediaKind_ = MediaKind::VideoFile;
-        mediaPathEdit_->setText(path);
-        uploadBtn_->setText(tr("Stream Video"));
-
-        QString ffmpegExe = QStandardPaths::findExecutable(QStringLiteral("ffmpeg"));
-        if (!ffmpegExe.isEmpty())
-        {
-            QProcess thumbProc;
-            thumbProc.start(ffmpegExe, {
-                QStringLiteral("-loglevel"), QStringLiteral("error"),
-                QStringLiteral("-i"), path,
-                QStringLiteral("-vframes"), QStringLiteral("1"),
-                QStringLiteral("-f"), QStringLiteral("image2pipe"),
-                QStringLiteral("-vcodec"), QStringLiteral("png"),
-                QStringLiteral("-")
-            });
-            if (thumbProc.waitForFinished(4000) && thumbProc.exitCode() == 0)
-            {
-                QImage thumb;
-                if (thumb.loadFromData(thumbProc.readAllStandardOutput(), "PNG"))
-                {
-                    loadedImage_ = thumb;
-                    auto fit = static_cast<AsusLcd::FitMode>(fitModeCombo_->currentData().toInt());
-                    QImage processed = AsusLcd::processImage(loadedImage_, widthSpin_->value(), heightSpin_->value(), fit);
-                    previewLabel_->setPixmap(QPixmap::fromImage(processed).scaled(
-                        previewLabel_->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
-                    return;
-                }
-            }
-        }
-
-        previewLabel_->setPixmap(QPixmap());
-        previewLabel_->setText(tr("Video ready:\n%1").arg(QFileInfo(path).fileName()));
-        return;
-    }
 
     QImageReader reader(path);
     reader.setAutoTransform(true);
@@ -441,27 +300,14 @@ void AsusLcdWidget::browseMedia()
         return;
     }
 
-    if (previewMovie_)
-    {
-        previewMovie_->stop();
-        delete previewMovie_;
-        previewMovie_ = nullptr;
-    }
-    mediaKind_ = MediaKind::StaticImage;
-    mediaPathEdit_->setText(path);
-    uploadBtn_->setText(tr("Upload && Display"));
+    imagePathEdit_->setText(path);
     loadedImage_ = img;
     updatePreview();
 }
 
 void AsusLcdWidget::updatePreview()
 {
-    if (mediaKind_ == MediaKind::AnimatedGif && previewMovie_)
-    {
-        previewMovie_->setScaledSize(previewLabel_->size());
-        return;
-    }
-    if ((mediaKind_ != MediaKind::StaticImage && mediaKind_ != MediaKind::VideoFile) || loadedImage_.isNull()) return;
+    if (loadedImage_.isNull()) return;
 
     auto fit = static_cast<AsusLcd::FitMode>(fitModeCombo_->currentData().toInt());
     QImage processed = AsusLcd::processImage(loadedImage_, widthSpin_->value(), heightSpin_->value(), fit);
@@ -471,57 +317,23 @@ void AsusLcdWidget::updatePreview()
     previewLabel_->setPixmap(pix);
 }
 
-void AsusLcdWidget::stopStreaming()
+void AsusLcdWidget::uploadImage()
 {
-    stopStream_.store(true);
-    if (streamThread_)
+    if (loadedImage_.isNull())
     {
-        streamThread_->wait();
-        delete streamThread_;
-        streamThread_ = nullptr;
-    }
-    setStreamUiActive(false);
-}
-
-void AsusLcdWidget::uploadOrStream()
-{
-    if (mediaKind_ == MediaKind::None)
-    {
-        appendLog(tr("Select an image, GIF, or video first."));
+        appendLog(tr("Select an image first."));
         return;
     }
 
-    stopStreaming();
-
-    uint16_t vid = 0, pid = 0;
-    if (!selectedVidPid(vid, pid)) return;
+    AsusLcd::DeviceController dev;
+    if (!openSelectedDevice(dev)) return;
 
     int w = widthSpin_->value();
     int h = heightSpin_->value();
     auto fit = static_cast<AsusLcd::FitMode>(fitModeCombo_->currentData().toInt());
-
-    if (mediaKind_ == MediaKind::AnimatedGif)
-    {
-        startGifStream(vid, pid, w, h, fit);
-        return;
-    }
-    if (mediaKind_ == MediaKind::VideoFile)
-    {
-        startVideoStream(vid, pid, w, h, fit);
-        return;
-    }
-
-    if (loadedImage_.isNull()) return;
-
-    AsusLcd::DeviceController dev;
-    QString err;
-    if (!dev.open(vid, pid, &err))
-    {
-        appendLog(tr("Open failed: %1").arg(err));
-        return;
-    }
-
     QImage processed = AsusLcd::processImage(loadedImage_, w, h, fit);
+
+    QString err;
     QByteArray jpeg = AsusLcd::encodeToJpeg(processed, qualitySpin_->value(), &err);
     if (jpeg.isEmpty())
     {
@@ -537,152 +349,6 @@ void AsusLcdWidget::uploadOrStream()
         return;
     }
     appendLog(tr("Upload complete! Active slot: %1").arg(slot));
-}
-
-void AsusLcdWidget::startGifStream(uint16_t vid, uint16_t pid, int targetW, int targetH, AsusLcd::FitMode fit)
-{
-    QString path = mediaPathEdit_->text();
-    stopStream_.store(false);
-    setStreamUiActive(true);
-    appendLog(tr("Starting GIF stream (%1x%2)...").arg(targetW).arg(targetH));
-
-    streamThread_ = QThread::create([this, path, vid, pid, targetW, targetH, fit]() {
-        AsusLcd::DeviceController dev;
-        QString err;
-        if (!dev.open(vid, pid, &err) || !dev.enterFrameStream(&err))
-        {
-            appendLog(tr("GIF stream init failed: %1").arg(err));
-            setStreamUiActive(false);
-            return;
-        }
-
-        while (!stopStream_.load())
-        {
-            QImageReader reader(path);
-            reader.setAutoTransform(true);
-            int decoded = 0;
-
-            while (!stopStream_.load() && reader.canRead())
-            {
-                QImage img = reader.read();
-                if (img.isNull()) break;
-                ++decoded;
-
-                QByteArray bgra = imageToBgraFrame(img, targetW, targetH, fit);
-                if (!dev.sendStreamFrame(bgra, &err))
-                {
-                    appendLog(tr("GIF stream stopped: %1").arg(err));
-                    stopStream_.store(true);
-                    break;
-                }
-
-                int delay = std::clamp(reader.nextImageDelay(), 33, 5000);
-                sleepInterruptible(delay, stopStream_);
-            }
-
-            if (decoded == 0)
-            {
-                appendLog(tr("Failed to decode GIF frames: %1").arg(reader.errorString()));
-                break;
-            }
-        }
-
-        setStreamUiActive(false);
-    });
-    streamThread_->start();
-}
-
-void AsusLcdWidget::startVideoStream(uint16_t vid, uint16_t pid, int targetW, int targetH, AsusLcd::FitMode fit)
-{
-    QString ffmpegExe = QStandardPaths::findExecutable(QStringLiteral("ffmpeg"));
-    if (ffmpegExe.isEmpty())
-    {
-        appendLog(tr("ffmpeg not found on PATH. Install FFmpeg (e.g. winget install Gyan.FFmpeg) for MP4/video streaming."));
-        return;
-    }
-
-    QString path = mediaPathEdit_->text();
-    stopStream_.store(false);
-    setStreamUiActive(true);
-    appendLog(tr("Starting video stream via FFmpeg (%1x%2 @ 15fps)...").arg(targetW).arg(targetH));
-
-    streamThread_ = QThread::create([this, ffmpegExe, path, vid, pid, targetW, targetH, fit]() {
-        AsusLcd::DeviceController dev;
-        QString err;
-        if (!dev.open(vid, pid, &err) || !dev.enterFrameStream(&err))
-        {
-            appendLog(tr("Video stream init failed: %1").arg(err));
-            setStreamUiActive(false);
-            return;
-        }
-
-        const qint64 frameBytes = static_cast<qint64>(targetW) * targetH * 4;
-        const QString vf = ffmpegFilterForFit(targetW, targetH, fit);
-
-        while (!stopStream_.load())
-        {
-            QProcess proc;
-            proc.setReadChannel(QProcess::StandardOutput);
-            proc.start(ffmpegExe, {
-                QStringLiteral("-re"),
-                QStringLiteral("-loglevel"), QStringLiteral("error"),
-                QStringLiteral("-i"), path,
-                QStringLiteral("-vf"), vf,
-                QStringLiteral("-pix_fmt"), QStringLiteral("bgra"),
-                QStringLiteral("-f"), QStringLiteral("rawvideo"),
-                QStringLiteral("-")
-            });
-
-            if (!proc.waitForStarted(3000))
-            {
-                appendLog(tr("Failed to start ffmpeg."));
-                break;
-            }
-
-            QByteArray buffer;
-            int framesSent = 0;
-            while (!stopStream_.load() && (proc.state() == QProcess::Running || proc.bytesAvailable() > 0))
-            {
-                if (buffer.size() < frameBytes && proc.state() == QProcess::Running)
-                {
-                    proc.waitForReadyRead(100);
-                }
-                buffer.append(proc.readAllStandardOutput());
-                while (buffer.size() >= frameBytes && !stopStream_.load())
-                {
-                    QByteArray frame = buffer.left(static_cast<int>(frameBytes));
-                    buffer.remove(0, static_cast<int>(frameBytes));
-                    if (!dev.sendStreamFrame(frame, &err))
-                    {
-                        appendLog(tr("Video stream error: %1").arg(err));
-                        stopStream_.store(true);
-                        break;
-                    }
-                    ++framesSent;
-                }
-            }
-
-            if (stopStream_.load())
-            {
-                proc.kill();
-                proc.waitForFinished(1000);
-                break;
-            }
-
-            proc.waitForFinished(1000);
-            if (proc.exitStatus() != QProcess::NormalExit || proc.exitCode() != 0 || framesSent == 0)
-            {
-                QString stderrText = QString::fromUtf8(proc.readAllStandardError()).trimmed();
-                appendLog(tr("FFmpeg failed (code %1): %2")
-                    .arg(proc.exitCode())
-                    .arg(stderrText.isEmpty() ? tr("no video frames decoded") : stderrText));
-                break;
-            }
-        }
-
-        setStreamUiActive(false);
-    });
-    streamThread_->start();
 }
 
 void AsusLcdWidget::deleteSlot()

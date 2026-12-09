@@ -47,8 +47,7 @@ enum class DisplayModeType
     DefaultWallpaper,
     CustomSlot,
     Animation,
-    HardwareMonitor,
-    FrameStream
+    HardwareMonitor
 };
 
 struct DetectedDevice
@@ -88,8 +87,6 @@ public:
     bool updateTelemetrySlot(uint8_t slot, const QString& label, const QString& value, QString* errorOut = nullptr);
     bool deleteCustomSlot(uint8_t slot, QString* errorOut = nullptr);
     bool uploadAndDisplayJpeg(const QByteArray& jpegData, uint8_t targetSlot, QString* errorOut = nullptr);
-    bool enterFrameStream(QString* errorOut = nullptr);
-    bool sendStreamFrame(const QByteArray& bgraData, QString* errorOut = nullptr);
 
 private:
     struct Impl;

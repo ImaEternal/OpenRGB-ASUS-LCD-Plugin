@@ -9,24 +9,19 @@
 
 ---
 
-A lightweight **C++ / Qt** plugin for [OpenRGB](https://openrgb.org/) (`v1.1+` / Plugin API v5) that lets you upload images, stream animated GIFs and MP4 videos, switch display modes, and control backlight brightness on onboard ASUS ROG motherboard LCD panels — without installing ASUS Armoury Crate.
+A lightweight **C++ / Qt** plugin for [OpenRGB](https://openrgb.org/) (`v1.1+` / Plugin API v5) that lets you upload custom images, switch built-in display modes/animations, and control backlight brightness on onboard ASUS ROG motherboard LCD panels — without installing ASUS Armoury Crate.
 
 ## Features
 
-- **Static Image Upload (`PNG`, `JPG`, `BMP`, `WEBP`):**
+- **Custom Image Upload (`PNG`, `JPG`, `BMP`, `WEBP`):**
   - Live preview with EXIF auto-rotation and alpha-to-black compositing.
-  - Flash directly to any onboard SPI flash slot (`0–255`), or erase individual slots.
+  - Flash directly to any onboard SPI flash slot (`0–255`), erase individual slots, or **Reset Default** back to factory `Built-in Animation 0`.
   - Automatic baseline YUV 4:2:0 JPEG encoding + JFIF component ID patching (`1=Y, 2=Cb, 3=Cr`) for the STM32H7 hardware JPEG decoder.
-- **Animated GIF Streaming (`.gif`):**
-  - Native frame-by-frame `QImageReader` decoding with zero extra DLLs or memory bloat.
-  - Streams live BGRA8888 frames over USB Bulk `EP 0x02` (`FrameStream` mode `0x20`).
-- **Video Streaming (`.mp4`, `.webm`, `.mov`, `.mkv`):**
-  - Real-time FFmpeg decoding (`15 fps`, `setsar=1`, `format=bgra`) piped directly to the LCD panel *(requires `ffmpeg` on `PATH`)*.
 - **Resolution Autoscaling:**
   - Automatically detects panel resolution (`720x1280` for `0B05:1D93` / `0B05:1C83`) or accepts custom `Panel Res` dimensions.
   - Supports **Cover (Auto-Crop)**, **Fit (Letterbox)**, and **Stretch** scaling modes.
 - **Display Mode & Backlight Control:**
-  - Switch between `Custom Slot`, `Default Wallpaper`, `Built-in Animation`, `Hardware Monitor`, or `Screen Off`.
+  - Switch between `Custom Slot`, `Default Wallpaper` (`0–5`), `Built-in Animation` (`0–1`), `Hardware Monitor`, or `Screen Off`.
   - Adjust backlight brightness (`0–100%`) and standby wallpaper persistence.
 - **Manual VID/PID Override:**
   - Test or use additional ASUS ROG LCD USB IDs directly from the **Manual Hex** fields without recompiling.
@@ -53,9 +48,8 @@ A lightweight **C++ / Qt** plugin for [OpenRGB](https://openrgb.org/) (`v1.1+` /
 2. Copy the plugin file into your OpenRGB plugins directory (or use **Settings → Plugins → Install Plugin**):
    - **Windows:** `%APPDATA%\OpenRGB\plugins\`
    - **Linux:** `~/.config/OpenRGB/plugins/`
-3. *(Optional, for MP4/video streaming)* Install FFmpeg (`winget install Gyan.FFmpeg` on Windows, `sudo apt install ffmpeg` on Linux).
-4. *(Windows only, if Bulk USB open fails)* Ensure `libusb` / WinUSB can access interface `0` of the LCD composite device (`MI_00`).
-5. Restart OpenRGB and open the **ASUS LCD** tab.
+3. *(Windows only, if Bulk USB open fails)* Ensure `libusb` / WinUSB can access interface `0` of the LCD composite device (`MI_00`).
+4. Restart OpenRGB and open the **ASUS LCD** tab.
 
 ## Building from Source
 
