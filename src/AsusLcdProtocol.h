@@ -101,8 +101,11 @@ public:
     DeviceController& operator=(const DeviceController&) = delete;
 
     bool open(uint16_t vid, uint16_t pid, QString* errorOut = nullptr);
+    bool openHidOnly(uint16_t vid, uint16_t pid, QString* errorOut = nullptr);
     void close();
     bool isOpen() const;
+    bool isHidOpen() const;
+    bool sendSync(QString* errorOut = nullptr);
 
     bool setMode(DisplayModeType mode, uint8_t index = 0, QString* errorOut = nullptr);
     bool setBrightness(uint8_t level, bool standbyWallpaper = false, QString* errorOut = nullptr);

@@ -4,9 +4,11 @@
 #include "AsusLcdProtocol.h"
 #include "OpenRGBPluginInterface.h"
 
+#include <QAbstractNativeEventFilter>
 #include <QMenu>
 #include <QObject>
 #include <QPointer>
+#include <QTimer>
 #include <QtPlugin>
 #include <QWidget>
 
@@ -42,15 +44,20 @@ public:
 
     static OpenRGBPluginAPIInterface* APIPointer;
 
+    void scheduleWakeReapply();
+
 private:
     void saveSettingsLocked();
     void applyStateToHardware(AsusLcd::ProfileState state);
+    void sendKeepaliveTick();
 
-    QPointer<AsusLcdWidget> widget_;
-    std::mutex              stateMutex_;
-    std::mutex              hwMutex_;
-    AsusLcd::ProfileState   currentState_;
-    std::thread             applyThread_;
+    QPointer<AsusLcdWidget>     widget_;
+    std::mutex                  stateMutex_;
+    std::mutex                  hwMutex_;
+    AsusLcd::ProfileState       currentState_;
+    std::thread                 applyThread_;
+    QTimer*                     keepaliveTimer_ = nullptr;
+    QAbstractNativeEventFilter* powerFilter_    = nullptr;
 };
 
 #endif // OPENRGBASUSLCDPLUGIN_H

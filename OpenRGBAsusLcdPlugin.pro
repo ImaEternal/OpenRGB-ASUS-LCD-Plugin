@@ -47,7 +47,7 @@ win32 {
         LIBS += -L$$VCPKG_LIB -lhidapi -llibusb-1.0
     }
 
-    LIBS += -lws2_32 -lole32 -lsetupapi -lcfgmgr32
+    LIBS += -lws2_32 -lole32 -lsetupapi -lcfgmgr32 -luuid
 }
 
 unix:!macx {

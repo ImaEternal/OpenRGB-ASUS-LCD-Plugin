@@ -384,6 +384,11 @@ bool AsusLcdWidget::openSelectedDevice(AsusLcd::DeviceController& dev)
     return true;
 }
 
+static bool openSelectedHid(AsusLcd::DeviceController& dev, uint16_t vid, uint16_t pid, QString& err)
+{
+    return dev.openHidOnly(vid, pid, &err);
+}
+
 void AsusLcdWidget::browseImage()
 {
     QString path = QFileDialog::getOpenFileName(
@@ -481,10 +486,17 @@ void AsusLcdWidget::deleteSlot()
 
 void AsusLcdWidget::resetToDefault()
 {
-    AsusLcd::DeviceController dev;
-    if (!openSelectedDevice(dev)) return;
+    uint16_t vid = 0, pid = 0;
+    if (!selectedVidPid(vid, pid)) return;
 
+    AsusLcd::DeviceController dev;
     QString err;
+    if (!openSelectedHid(dev, vid, pid, err))
+    {
+        appendLog(tr("Open failed: %1").arg(err));
+        return;
+    }
+
     if (!dev.setMode(AsusLcd::DisplayModeType::Animation, 0, &err) ||
         !dev.setBrightness(80, false, &err))
     {
@@ -502,13 +514,20 @@ void AsusLcdWidget::resetToDefault()
 
 void AsusLcdWidget::applyMode()
 {
+    uint16_t vid = 0, pid = 0;
+    if (!selectedVidPid(vid, pid)) return;
+
     AsusLcd::DeviceController dev;
-    if (!openSelectedDevice(dev)) return;
+    QString err;
+    if (!openSelectedHid(dev, vid, pid, err))
+    {
+        appendLog(tr("Open failed: %1").arg(err));
+        return;
+    }
 
     auto mode = static_cast<AsusLcd::DisplayModeType>(modeCombo_->currentData().toInt());
     uint8_t idx = static_cast<uint8_t>(modeIndexSpin_->value());
 
-    QString err;
     if (!dev.setMode(mode, idx, &err))
     {
         appendLog(tr("Set mode failed: %1").arg(err));
@@ -520,10 +539,17 @@ void AsusLcdWidget::applyMode()
 
 void AsusLcdWidget::applyBrightness()
 {
-    AsusLcd::DeviceController dev;
-    if (!openSelectedDevice(dev)) return;
+    uint16_t vid = 0, pid = 0;
+    if (!selectedVidPid(vid, pid)) return;
 
+    AsusLcd::DeviceController dev;
     QString err;
+    if (!openSelectedHid(dev, vid, pid, err))
+    {
+        appendLog(tr("Open failed: %1").arg(err));
+        return;
+    }
+
     if (!dev.setBrightness(static_cast<uint8_t>(brightnessSlider_->value()), standbyCheck_->isChecked(), &err))
     {
         appendLog(tr("Brightness failed: %1").arg(err));

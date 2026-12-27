@@ -209,6 +209,11 @@ bool DeviceController::isOpen() const
     return impl_ && impl_->hid && impl_->usbDev;
 }
 
+bool DeviceController::isHidOpen() const
+{
+    return impl_ && impl_->hid;
+}
+
 void DeviceController::close()
 {
     if (!impl_) return;
@@ -237,7 +242,7 @@ void DeviceController::close()
     impl_ = nullptr;
 }
 
-bool DeviceController::open(uint16_t vid, uint16_t pid, QString* errorOut)
+bool DeviceController::openHidOnly(uint16_t vid, uint16_t pid, QString* errorOut)
 {
     close();
 
@@ -249,7 +254,6 @@ bool DeviceController::open(uint16_t vid, uint16_t pid, QString* errorOut)
 
     impl_ = new Impl();
 
-    // Prefer HID interface 1 (MI_01) for control reports
     struct hid_device_info* devs = hid_enumerate(vid, pid);
     struct hid_device_info* chosen = nullptr;
     for (struct hid_device_info* cur = devs; cur != nullptr; cur = cur->next)
@@ -280,6 +284,15 @@ bool DeviceController::open(uint16_t vid, uint16_t pid, QString* errorOut)
         if (errorOut) *errorOut = QStringLiteral("Failed to open HID interface for %1:%2.")
             .arg(vid, 4, 16, QLatin1Char('0')).arg(pid, 4, 16, QLatin1Char('0'));
         close();
+        return false;
+    }
+    return true;
+}
+
+bool DeviceController::open(uint16_t vid, uint16_t pid, QString* errorOut)
+{
+    if (!openHidOnly(vid, pid, errorOut))
+    {
         return false;
     }
 
@@ -403,8 +416,18 @@ bool DeviceController::setMode(DisplayModeType mode, uint8_t index, QString* err
     return sendHidPacket(pkt, errorOut);
 }
 
+bool DeviceController::sendSync(QString* errorOut)
+{
+    uint8_t sync[PACKET_LEN];
+    initPacket(sync);
+    sync[1] = 0xDC;
+    return sendHidPacket(sync, errorOut);
+}
+
 bool DeviceController::setBrightness(uint8_t level, bool standbyWallpaper, QString* errorOut)
 {
+    if (!sendSync(errorOut)) return false;
+
     uint8_t val = std::min<uint8_t>(level, 100);
     uint8_t pkt[PACKET_LEN];
     initPacket(pkt);
