@@ -103,15 +103,8 @@ void OpenRGBAsusLcdPlugin::Load(OpenRGBPluginAPIInterface* plugin_api_ptr)
         if (saved.is_object())
         {
             currentState_ = AsusLcd::ProfileState::fromJson(saved);
+            hasSavedState_ = true;
         }
-    }
-
-    if (!keepaliveTimer_)
-    {
-        keepaliveTimer_ = new QTimer(this);
-        keepaliveTimer_->setInterval(15000);
-        connect(keepaliveTimer_, &QTimer::timeout, this, &OpenRGBAsusLcdPlugin::sendKeepaliveTick);
-        keepaliveTimer_->start();
     }
 
 #ifdef Q_OS_WIN
@@ -138,6 +131,7 @@ QWidget* OpenRGBAsusLcdPlugin::GetWidget()
         std::lock_guard<std::mutex> lock(stateMutex_);
         QString prevFlashKey = currentState_.lastFlashedKey;
         currentState_ = updated;
+        hasSavedState_ = true;
         if (currentState_.lastFlashedKey.isEmpty() && !prevFlashKey.isEmpty())
         {
             currentState_.lastFlashedKey = prevFlashKey;
@@ -155,13 +149,6 @@ QMenu* OpenRGBAsusLcdPlugin::GetTrayMenu()
 
 void OpenRGBAsusLcdPlugin::Unload()
 {
-    if (keepaliveTimer_)
-    {
-        keepaliveTimer_->stop();
-        delete keepaliveTimer_;
-        keepaliveTimer_ = nullptr;
-    }
-
     if (powerFilter_)
     {
         if (QCoreApplication::instance())
@@ -183,11 +170,13 @@ void OpenRGBAsusLcdPlugin::scheduleWakeReapply()
 {
     QTimer::singleShot(1500, this, [this]() {
         AsusLcd::ProfileState stateCopy;
+        bool configured = false;
         {
             std::lock_guard<std::mutex> lock(stateMutex_);
             stateCopy = currentState_;
+            configured = hasSavedState_;
         }
-        if (static_cast<AsusLcd::DisplayModeType>(stateCopy.mode) == AsusLcd::DisplayModeType::Off)
+        if (!configured || static_cast<AsusLcd::DisplayModeType>(stateCopy.mode) == AsusLcd::DisplayModeType::Off)
         {
             return;
         }
@@ -197,28 +186,6 @@ void OpenRGBAsusLcdPlugin::scheduleWakeReapply()
         }
         applyThread_ = std::thread(&OpenRGBAsusLcdPlugin::applyStateToHardware, this, stateCopy);
     });
-}
-
-void OpenRGBAsusLcdPlugin::sendKeepaliveTick()
-{
-    AsusLcd::ProfileState stateCopy;
-    {
-        std::lock_guard<std::mutex> lock(stateMutex_);
-        stateCopy = currentState_;
-    }
-    if (static_cast<AsusLcd::DisplayModeType>(stateCopy.mode) == AsusLcd::DisplayModeType::Off)
-    {
-        return;
-    }
-
-    std::unique_lock<std::mutex> hwLock(hwMutex_, std::try_to_lock);
-    if (!hwLock.owns_lock()) return;
-
-    AsusLcd::DeviceController dev;
-    if (dev.openHidOnly(stateCopy.vid, stateCopy.pid))
-    {
-        dev.sendSync();
-    }
 }
 
 void OpenRGBAsusLcdPlugin::OnProfileAboutToLoad() {}
@@ -232,6 +199,7 @@ void OpenRGBAsusLcdPlugin::OnProfileLoad(nlohmann::json profile_data)
         std::lock_guard<std::mutex> lock(stateMutex_);
         incoming.lastFlashedKey = currentState_.lastFlashedKey;
         currentState_ = incoming;
+        hasSavedState_ = true;
         saveSettingsLocked();
     }
 

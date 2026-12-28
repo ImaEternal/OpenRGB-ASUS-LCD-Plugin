@@ -49,14 +49,13 @@ public:
 private:
     void saveSettingsLocked();
     void applyStateToHardware(AsusLcd::ProfileState state);
-    void sendKeepaliveTick();
 
     QPointer<AsusLcdWidget>     widget_;
     std::mutex                  stateMutex_;
     std::mutex                  hwMutex_;
     AsusLcd::ProfileState       currentState_;
+    bool                        hasSavedState_  = false;
     std::thread                 applyThread_;
-    QTimer*                     keepaliveTimer_ = nullptr;
     QAbstractNativeEventFilter* powerFilter_    = nullptr;
 };
 

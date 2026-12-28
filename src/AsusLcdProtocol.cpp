@@ -413,7 +413,9 @@ bool DeviceController::setMode(DisplayModeType mode, uint8_t index, QString* err
         break;
     }
 
-    return sendHidPacket(pkt, errorOut);
+    if (!sendHidPacket(pkt, errorOut)) return false;
+    drainHid();
+    return true;
 }
 
 bool DeviceController::sendSync(QString* errorOut)
@@ -421,7 +423,9 @@ bool DeviceController::sendSync(QString* errorOut)
     uint8_t sync[PACKET_LEN];
     initPacket(sync);
     sync[1] = 0xDC;
-    return sendHidPacket(sync, errorOut);
+    if (!sendHidPacket(sync, errorOut)) return false;
+    drainHid();
+    return true;
 }
 
 bool DeviceController::setBrightness(uint8_t level, bool standbyWallpaper, QString* errorOut)
@@ -438,7 +442,9 @@ bool DeviceController::setBrightness(uint8_t level, bool standbyWallpaper, QStri
     pkt[10] = 0x14;
     pkt[15] = val;
     pkt[16] = standbyWallpaper ? 0x14 : 0x00;
-    return sendHidPacket(pkt, errorOut);
+    if (!sendHidPacket(pkt, errorOut)) return false;
+    drainHid();
+    return true;
 }
 
 bool DeviceController::initHwMonitor(HwLayout layout, uint8_t theme, QString* errorOut)
